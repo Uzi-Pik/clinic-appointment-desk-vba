@@ -1,0 +1,394 @@
+Option Explicit
+
+Private activeId As String
+Private activeVersion As Long
+Private painting As Boolean
+
+Private Sub UserForm_Initialize()
+    Dim a As Variant, i As Long, item As Object
+    painting = True
+    For Each item In Me.Controls
+        If TypeName(item) = "Label" Then
+            If Left$(item.Name, 10) = "lblListCol" Or item.Name = "lblBooked" Or item.Name = "lblGapTools" Then
+                item.BackStyle = fmBackStyleOpaque
+            Else
+                item.BackStyle = fmBackStyleTransparent
+            End If
+        End If
+    Next
+    txtDay.Text = "2026-09-07"
+    lstSchedule.ColumnCount = 8: lstSchedule.IntegralHeight = False
+    lstSlots.ColumnCount = 2: lstSlots.IntegralHeight = False
+    lstWait.ColumnCount = 5: lstWait.IntegralHeight = False
+    cboFilter.Style = fmStyleDropDownList: cboStatus.Style = fmStyleDropDownList
+    lstSchedule.ColumnWidths = "68;116;45;38;43;61;0;0"
+    lstSlots.ColumnWidths = "43;43"
+    lstWait.ColumnWidths = "33;72;31;35;37"
+    LoadLookup cboPatient, "Patients", 2, "0;147"
+    LoadLookup cboProvider, "Providers", 2, "0;130"
+    LoadLookup cboRoom, "Rooms", 3, "0;103"
+    LoadLookup cboVisit, "VisitTypes", 2, "0;126"
+    cboFilter.AddItem "All providers"
+    a = Data("Providers", 2)
+    For i = 1 To UBound(a, 1): cboFilter.AddItem CStr(a(i, 1)): Next
+    cboFilter.ListIndex = 0
+    painting = False
+    ClearBooking
+    DrawDay
+End Sub
+
+Private Sub LoadLookup(ByVal box As MSForms.ComboBox, ByVal tabName As String, ByVal size As Long, ByVal widths As String)
+    Dim a As Variant, i As Long
+    a = Data(tabName, size)
+    box.Style = fmStyleDropDownList: box.ListRows = 12
+    box.ColumnCount = 2: box.ColumnWidths = widths: box.BoundColumn = 1: box.TextColumn = 2
+    If IsEmpty(a) Then Exit Sub
+    For i = 1 To UBound(a, 1)
+        box.AddItem CStr(a(i, 1))
+        box.List(box.ListCount - 1, 1) = CStr(a(i, 2))
+    Next
+End Sub
+
+Private Sub Pick(ByVal box As MSForms.ComboBox, ByVal key As String)
+    Dim i As Long
+    box.ListIndex = -1
+    For i = 0 To box.ListCount - 1
+        If box.List(i, 0) = key Then box.ListIndex = i: Exit Sub
+    Next
+End Sub
+
+Private Function KeyOf(ByVal box As MSForms.ComboBox) As String
+    If box.ListIndex >= 0 Then KeyOf = CStr(box.List(box.ListIndex, 0))
+End Function
+
+Private Sub StatusLine(ByVal content As String, Optional ByVal isProblem As Boolean = False)
+    lblStatus.Caption = content
+    If isProblem Then
+        lblStatus.ForeColor = RGB(156, 63, 73)
+    Else
+        lblStatus.ForeColor = RGB(36, 100, 90)
+    End If
+End Sub
+
+Private Sub DrawDay()
+    Dim a As Variant, p As Variant, day As Long, i As Long, r As Long, j As Long, n As Long, k As Long
+    Dim filter As String, needle As String, display As String, hay As String, b() As Long
+    If painting Then Exit Sub
+    painting = True
+    On Error GoTo Finish
+    lstSchedule.Clear
+    If Not IsoDay(txtDay.Text, day) Then
+        lblDayTitle.Caption = "Use a calendar date in yyyy-mm-dd format."
+        GoTo Finish
+    End If
+    a = Data("Appointments", AWait): p = Data("Patients", 2)
+    If Not IsEmpty(a) Then
+        ReDim b(1 To UBound(a, 1))
+        If cboFilter.ListIndex > 0 Then filter = CStr(cboFilter.Value)
+        needle = Trim$(txtSearch.Text)
+        For i = 1 To UBound(a, 1)
+            If CLng(a(i, ADay)) = day Then
+                If Len(filter) = 0 Or filter = a(i, AProvider) Then
+                    k = FindId(p, CStr(a(i, APatient)))
+                    display = CStr(a(i, APatient)): If k > 0 Then display = CStr(p(k, 2))
+                    hay = CStr(a(i, AId)) & " " & CStr(a(i, APatient)) & " " & display & " " & CStr(a(i, AStatus)) & " " & CStr(a(i, AVisit))
+                    If Len(needle) = 0 Or InStr(1, hay, needle, vbTextCompare) > 0 Then
+                        k = n
+                        Do While k > 0
+                            If CLng(a(b(k), AStart)) <= CLng(a(i, AStart)) Then Exit Do
+                            b(k + 1) = b(k): k = k - 1
+                        Loop
+                        b(k + 1) = i: n = n + 1
+                    End If
+                End If
+            End If
+        Next
+        For j = 1 To n
+            i = b(j): k = FindId(p, CStr(a(i, APatient)))
+            display = CStr(a(i, APatient)): If k > 0 Then display = CStr(p(k, 2))
+            lstSchedule.AddItem ClockLabel(CLng(a(i, AStart))) & "-" & ClockLabel(CLng(a(i, AEnd)))
+            r = lstSchedule.ListCount - 1
+            lstSchedule.List(r, 1) = display
+            lstSchedule.List(r, 2) = a(i, AProvider)
+            lstSchedule.List(r, 3) = a(i, ARoom)
+            lstSchedule.List(r, 4) = a(i, AVisit)
+            lstSchedule.List(r, 5) = a(i, AStatus)
+            lstSchedule.List(r, 6) = a(i, AId)
+            lstSchedule.List(r, 7) = a(i, AVersion)
+        Next
+    End If
+    lblDayTitle.Caption = Format$(CDate(day), "dddd, d mmm yyyy") & "  |  " & n & " shown"
+Finish:
+    If Err.Number <> 0 Then StatusLine "Could not load the schedule: " & Err.Description, True
+    painting = False
+End Sub
+
+Private Sub ClearBooking()
+    Dim day As Long
+    activeId = vbNullString: activeVersion = 0
+    cboPatient.Enabled = True
+    cboPatient.ListIndex = -1: cboProvider.ListIndex = -1: cboRoom.ListIndex = -1: cboVisit.ListIndex = -1
+    If IsoDay(txtDay.Text, day) Then txtVisitDay.Text = Format$(CDate(day), "yyyy-mm-dd")
+    txtTime.Text = "09:00"
+    lblBooking.Caption = "New booking"
+    cmdSave.Caption = "Book visit"
+    cmdSave.Enabled = True
+    cboStatus.ListIndex = -1: cboStatus.Clear: cmdStatus.Enabled = False
+    lstSlots.Clear: lstWait.Clear
+    StatusLine "Choose a patient, provider, room and visit type."
+End Sub
+
+Private Sub txtDay_Change()
+    DrawDay
+End Sub
+
+Private Sub txtDay_AfterUpdate()
+    Dim day As Long
+    If Len(activeId) = 0 And IsoDay(txtDay.Text, day) Then txtVisitDay.Text = Format$(CDate(day), "yyyy-mm-dd")
+End Sub
+
+Private Sub txtSearch_Change()
+    DrawDay
+End Sub
+
+Private Sub cboFilter_Change()
+    DrawDay
+End Sub
+
+Private Sub ShiftDay(ByVal delta As Long)
+    Dim day As Long
+    If Not IsoDay(txtDay.Text, day) Then
+        StatusLine "Enter a date in yyyy-mm-dd format.", True
+        Exit Sub
+    End If
+    txtDay.Text = Format$(CDate(day + delta), "yyyy-mm-dd")
+    If Len(activeId) = 0 Then txtVisitDay.Text = txtDay.Text
+End Sub
+
+Private Sub cmdPrev_Click()
+    ShiftDay -1
+End Sub
+
+Private Sub cmdNext_Click()
+    ShiftDay 1
+End Sub
+
+Private Sub cmdNew_Click()
+    ClearBooking
+    lstSchedule.ListIndex = -1
+End Sub
+
+Private Sub lstSchedule_Click()
+    Dim a As Variant, i As Long, r As Long, s As String
+    If painting Or lstSchedule.ListIndex < 0 Then Exit Sub
+    r = lstSchedule.ListIndex
+    a = Data("Appointments", AWait): i = FindId(a, CStr(lstSchedule.List(r, 6)))
+    If i = 0 Then DrawDay: Exit Sub
+    If CLng(a(i, AVersion)) <> CLng(lstSchedule.List(r, 7)) Then
+        DrawDay: StatusLine "The row changed. Select it again.", True: Exit Sub
+    End If
+    activeId = CStr(a(i, AId)): activeVersion = CLng(a(i, AVersion))
+    Pick cboPatient, CStr(a(i, APatient))
+    cboPatient.Enabled = False
+    Pick cboProvider, CStr(a(i, AProvider))
+    Pick cboRoom, CStr(a(i, ARoom))
+    Pick cboVisit, CStr(a(i, AVisit))
+    txtVisitDay.Text = Format$(CDate(a(i, ADay)), "yyyy-mm-dd")
+    txtTime.Text = ClockLabel(CLng(a(i, AStart)))
+    s = CStr(a(i, AStatus))
+    lblBooking.Caption = activeId & "  |  " & s
+    cmdSave.Caption = "Move booking": cmdSave.Enabled = s = "Booked"
+    cboStatus.Clear
+    Select Case s
+        Case "Booked": cboStatus.AddItem "Checked in": cboStatus.AddItem "Cancelled": cboStatus.AddItem "No-show"
+        Case "Checked in": cboStatus.AddItem "Completed"
+    End Select
+    cmdStatus.Enabled = cboStatus.ListCount > 0
+    lstWait.Clear: lstSlots.Clear
+    StatusLine "Selected " & activeId & ". Click New for a separate booking."
+End Sub
+
+Private Function Fields(ByRef day As Long, ByRef tick As Long) As Boolean
+    If Not IsoDay(txtVisitDay.Text, day) Then
+        StatusLine "Use yyyy-mm-dd for the booking date.", True: Exit Function
+    End If
+    If Not ClockMinute(txtTime.Text, tick) Then
+        StatusLine "Use 24-hour time in hh:mm format.", True: Exit Function
+    End If
+    Fields = True
+End Function
+
+Private Sub cmdSave_Click()
+    Dim day As Long, tick As Long, feedback As String, id As String
+    On Error GoTo Failed
+    If Not Fields(day, tick) Then Exit Sub
+    feedback = PutBooking(activeId, activeVersion, KeyOf(cboPatient), KeyOf(cboProvider), KeyOf(cboRoom), KeyOf(cboVisit), day, tick, "", id)
+    If Len(feedback) > 0 Then StatusLine feedback, True: Exit Sub
+    AfterWrite id, day, "Saved " & id & ". Save the workbook to keep the change."
+    Exit Sub
+Failed:
+    StatusLine Err.Description, True
+End Sub
+
+Private Sub AfterWrite(ByVal id As String, ByVal day As Long, ByVal message As String)
+    Dim i As Long
+    txtDay.Text = Format$(CDate(day), "yyyy-mm-dd")
+    cboFilter.ListIndex = 0: txtSearch.Text = vbNullString
+    DrawDay
+    For i = 0 To lstSchedule.ListCount - 1
+        If lstSchedule.List(i, 6) = id Then
+            painting = True: lstSchedule.ListIndex = i: painting = False
+            lstSchedule_Click: Exit For
+        End If
+    Next
+    StatusLine message
+End Sub
+
+Private Sub cmdStatus_Click()
+    Dim target As String, feedback As String, a As Variant, i As Long
+    On Error GoTo Failed
+    If cboStatus.ListIndex < 0 Or Len(activeId) = 0 Then StatusLine "Choose the next status.", True: Exit Sub
+    target = CStr(cboStatus.Value)
+    If target = "Cancelled" Or target = "No-show" Then
+        If MsgBox("Mark " & activeId & " as " & target & "?", vbQuestion Or vbYesNo Or vbDefaultButton2) <> vbYes Then Exit Sub
+    End If
+    feedback = PutStatus(activeId, activeVersion, target)
+    If Len(feedback) > 0 Then StatusLine feedback, True: Exit Sub
+    a = Data("Appointments", AWait): i = FindId(a, activeId)
+    AfterWrite activeId, CLng(a(i, ADay)), "Updated to " & target & ". Save the workbook to keep the change."
+    Exit Sub
+Failed:
+    StatusLine Err.Description, True
+End Sub
+
+Private Sub cmdOpenings_Click()
+    Dim day As Long, tick As Long, probe As Long, p As String, d As String, r As String, v As String, errText As String, firstProbe As Long
+    Dim model As DeskSnapshot, types As Variant
+    On Error GoTo Failed
+    lstSlots.Clear
+    If Not Fields(day, tick) Then Exit Sub
+    p = KeyOf(cboPatient): d = KeyOf(cboProvider): r = KeyOf(cboRoom): v = KeyOf(cboVisit)
+    If Len(p) = 0 Or Len(d) = 0 Or Len(r) = 0 Or Len(v) = 0 Then
+        StatusLine "Select patient, provider, room and visit type before looking for openings.", True: Exit Sub
+    End If
+    ReadSnapshot model
+    types = model.VisitTypes
+    firstProbe = ((tick + 4) \ 5) * 5
+    For probe = firstProbe To 1435 Step 5
+        errText = RuleSlot(model, p, d, r, v, day, probe, activeId)
+        If Len(errText) = 0 Then
+            If probe <> tick Or Len(activeId) = 0 Then
+                lstSlots.AddItem ClockLabel(probe)
+                lstSlots.List(lstSlots.ListCount - 1, 1) = ClockLabel(VisitEnd(types, v, probe))
+                If lstSlots.ListCount = 8 Then Exit For
+            End If
+        End If
+    Next
+    If lstSlots.ListCount > 0 Then
+        StatusLine lstSlots.ListCount & " openings shown from " & ClockLabel(firstProbe) & " on the selected date."
+    Else
+        errText = RuleSlot(model, p, d, r, v, day, tick, activeId)
+        StatusLine "No later openings that day. " & errText, True
+    End If
+    Exit Sub
+Failed:
+    StatusLine Err.Description, True
+End Sub
+
+Private Sub lstSlots_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    If lstSlots.ListIndex >= 0 Then txtTime.Text = CStr(lstSlots.List(lstSlots.ListIndex, 0))
+End Sub
+
+Private Sub cmdWait_Click()
+    Dim day As Long, tick As Long, a As Variant, w As Variant, p As Variant, i As Long, n As Long, j As Long, k As Long, finish As Long
+    Dim b() As Long, provider As String, room As String, label As String
+    Dim model As DeskSnapshot, types As Variant
+    On Error GoTo Failed
+    lstWait.Clear
+    If Not Fields(day, tick) Then Exit Sub
+    provider = KeyOf(cboProvider): room = KeyOf(cboRoom)
+    If Len(provider) = 0 Or Len(room) = 0 Then StatusLine "Choose the provider and room for the opening.", True: Exit Sub
+    ReadSnapshot model
+    a = model.Appointments
+    p = model.Patients
+    types = model.VisitTypes
+    w = Data("Waitlist", 10)
+    If IsEmpty(w) Then StatusLine "No waitlist requests.": Exit Sub
+    ReDim b(1 To UBound(w, 1))
+    For i = 1 To UBound(w, 1)
+        finish = VisitEnd(types, CStr(w(i, 3)), tick)
+        If WaitEligible(w, i, a, provider, day, tick, finish) Then
+            If Len(RuleSlot(model, CStr(w(i, 2)), provider, room, CStr(w(i, 3)), day, tick, "")) = 0 Then
+                j = n
+                Do While j > 0
+                    If Not RanksBefore(w, i, b(j)) Then Exit Do
+                    b(j + 1) = b(j): j = j - 1
+                Loop
+                b(j + 1) = i: n = n + 1
+            End If
+        End If
+    Next
+    For j = 1 To n
+        i = b(j): k = FindId(p, CStr(w(i, 2))): label = CStr(w(i, 2))
+        If k > 0 Then label = CStr(p(k, 2))
+        lstWait.AddItem CStr(w(i, 1))
+        k = lstWait.ListCount - 1
+        lstWait.List(k, 1) = label: lstWait.List(k, 2) = CStr(w(i, 3)): lstWait.List(k, 3) = CStr(w(i, 9))
+        lstWait.List(k, 4) = ClockLabel(VisitEnd(types, CStr(w(i, 3)), tick))
+    Next
+    StatusLine n & " matches. Desk priority first, then oldest request."
+    Exit Sub
+Failed:
+    StatusLine Err.Description, True
+End Sub
+
+Private Sub cmdFill_Click()
+    Dim day As Long, tick As Long, w As Variant, i As Long, id As String, feedback As String, provider As String, room As String
+    On Error GoTo Failed
+    If lstWait.ListIndex < 0 Then StatusLine "Generate the shortlist and select a request.", True: Exit Sub
+    If Not Fields(day, tick) Then Exit Sub
+    w = Data("Waitlist", 10): i = FindId(w, CStr(lstWait.List(lstWait.ListIndex, 0)))
+    If i = 0 Then StatusLine "The request changed. Refresh the shortlist.", True: Exit Sub
+    provider = KeyOf(cboProvider): room = KeyOf(cboRoom)
+    If MsgBox("Book " & w(i, 2) & " from " & w(i, 1) & " for " & Format$(CDate(day), "yyyy-mm-dd") & " at " & ClockLabel(tick) & _
+              " with " & provider & " in " & room & "?", vbQuestion Or vbYesNo Or vbDefaultButton2) <> vbYes Then Exit Sub
+    feedback = PutBooking("", 0, CStr(w(i, 2)), provider, room, CStr(w(i, 3)), day, tick, CStr(w(i, 1)), id)
+    If Len(feedback) > 0 Then StatusLine feedback, True: Exit Sub
+    AfterWrite id, day, "Booked " & id & " from the waitlist. Save the workbook to keep the change."
+    Exit Sub
+Failed:
+    StatusLine Err.Description, True
+End Sub
+
+Private Sub InvalidateShortlists()
+    If painting Then Exit Sub
+    lstWait.Clear: lstSlots.Clear
+End Sub
+
+Private Sub txtVisitDay_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub txtTime_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub cboProvider_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub cboRoom_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub cboPatient_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub cboVisit_Change()
+    InvalidateShortlists
+End Sub
+
+Private Sub cmdClose_Click()
+    Unload Me
+End Sub

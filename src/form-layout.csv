@@ -1,0 +1,53 @@
+Type,Name,Left,Top,Width,Height,Text,Role,Tab
+Label,lblHeader,16,12,500,28,Clinic appointment desk,title,
+Label,lblIntro,17,41,490,17,Fictional records  /  Single-workbook demo,metadata,
+Button,cmdClose,694,18,75,23,Close,secondary,17
+Label,lblLeft,16,74,400,23,Day schedule,heading,
+Label,lblRight,438,74,319,23,Booking and check-in,heading,
+Text,txtDay,17,105,96,21,,normal,0
+Button,cmdPrev,116,105,25,21,<,secondary,1
+Button,cmdNext,144,105,25,21,>,secondary,2
+Combo,cboFilter,177,105,99,21,,normal,3
+Text,txtSearch,17,133,248,21,,normal,4
+Label,lblSearch,272,137,143,17,Search ID / name / status,metadata,
+Label,lblDayTitle,17,164,406,17,Sample day,accent,
+Label,lblListCol1,17,184,68,17,Time,band,
+Label,lblListCol2,85,184,116,17,Patient,band,
+Label,lblListCol3,201,184,45,17,Dr.,band,
+Label,lblListCol4,246,184,38,17,Room,band,
+Label,lblListCol5,284,184,43,17,Visit,band,
+Label,lblListCol6,327,184,85,17,Status,band,
+List,lstSchedule,17,203,395,268,,normal,5
+Button,cmdNew,17,479,109,24,New booking,secondary,6
+Label,lblBooked,438,104,325,20,Booking details,band,
+Label,lblBooking,442,128,220,20,New booking,accent,
+Label,lblPatient,442,152,157,15,Patient,metadata,
+Label,lblProvider,608,152,157,15,Provider,metadata,
+Combo,cboPatient,442,167,157,21,,normal,7
+Combo,cboProvider,608,167,157,21,,normal,8
+Label,lblVisit,442,196,157,15,Visit type,metadata,
+Label,lblRoom,608,196,157,15,Room,metadata,
+Combo,cboVisit,442,211,157,21,,normal,9
+Combo,cboRoom,608,211,157,21,,normal,10
+Label,lblDate,442,239,104,15,Date,metadata,
+Label,lblTime,553,239,78,15,Start,metadata,
+Text,txtVisitDay,442,256,103,21,,normal,11
+Text,txtTime,553,256,68,21,,normal,12
+Button,cmdSave,630,254,135,24,Book visit,primary,13
+Combo,cboStatus,442,288,179,21,,normal,14
+Button,cmdStatus,630,286,135,24,Set status,secondary,15
+Label,lblGapTools,438,323,325,22,Fill a gap,band,
+Button,cmdOpenings,442,352,92,22,Find openings,secondary,16
+Button,cmdWait,544,352,221,22,Match waitlist to selected time,secondary,18
+Label,lblSlotStart,442,381,43,16,Start,metadata,
+Label,lblSlotEnd,485,381,51,16,End,metadata,
+Label,lblWaitCol1,544,381,33,16,ID,metadata,
+Label,lblWaitCol2,577,381,72,16,Patient,metadata,
+Label,lblWaitCol3,649,381,31,16,Visit,metadata,
+Label,lblWaitCol4,680,381,35,16,Priority,metadata,
+Label,lblWaitCol5,715,381,50,16,End,metadata,
+List,lstSlots,442,399,94,75,,normal,19
+List,lstWait,544,399,221,75,,normal,20
+Label,lblTip,442,482,96,21,Double-click a time,metadata,
+Button,cmdFill,544,480,221,24,Book selected waitlist request,primary,21
+Label,lblStatus,17,513,748,27,Ready,accent,
